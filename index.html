@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sitemap Checker — Google Search Console 合规检测</title>
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-tertiary: #94a3b8;
+            --border-default: #e2e8f0;
+            --border-subtle: #f1f5f9;
+            --bg-page: #fafbfc;
+            --bg-surface: #ffffff;
+            --bg-subtle: #f8fafc;
+            --bg-code: #f1f5f9;
+            --accent-pass: #10b981;
+            --accent-fail: #ef4444;
+            --accent-warn: #f59e0b;
+            --accent-info: #3b82f6;
+            --shadow-sm: 0 1px 2px 0 rgba(0,0,0,0.05);
+            --shadow-card: 0 1px 3px 0 rgba(0,0,0,0.06), 0 1px 2px -1px rgba(0,0,0,0.06);
+            --radius-sm: 6px;
+            --radius-md: 8px;
+            --radius-lg: 10px;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Roboto, sans-serif;
+            background: var(--bg-page);
+            background-image:
+                linear-gradient(rgba(0,0,0,0.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,0,0,0.025) 1px, transparent 1px);
+            background-size: 40px 40px;
+            color: var(--text-primary);
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* ── Layout ─────────────────────── */
+        .app-shell {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 48px 24px 64px;
+        }
+
+        /* ── Header ────────────────────── */
+        .app-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            margin-bottom: 36px;
+            padding-bottom: 28px;
+            border-bottom: 1px solid var(--border-default);
+        }
+        .app-header .brand-icon {
+            flex-shrink: 0;
+            width: 40px; height: 40px;
+            display: flex; align-items: center; justify-content: center;
+            background: var(--text-primary);
+            border-radius: var(--radius-md);
+            color: #fff;
+        }
+        .app-header .brand-icon svg { width: 22px; height: 22px; }
+        .app-header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.3px;
+            line-height: 1.3;
+        }
+        .app-header .subtitle {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-top: 3px;
+            font-weight: 400;
+        }
+
+        /* ── Card ──────────────────────── */
+        .card {
+            background: var(--bg-surface);
+            border-radius: var(--radius-lg);
+            border: 1px solid var(--border-default);
+            box-shadow: var(--shadow-card);
+            margin-bottom: 16px;
+            overflow: hidden;
+        }
+        .card-body { padding: 24px; }
+
+        /* ── Input Row ─────────────────── */
+        .input-shell {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .input-shell input {
+            width: 100%;
+            padding: 12px 120px 12px 16px;
+            font-size: 14px;
+            font-family: inherit;
+            color: var(--text-primary);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--radius-md);
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .input-shell input::placeholder { color: var(--text-tertiary); }
+        .input-shell input:focus {
+            border-color: var(--text-secondary);
+            box-shadow: 0 0 0 1px rgba(71,85,105,0.15);
+        }
+        .input-shell .btn-embedded {
+            position: absolute;
+            right: 6px; top: 50%;
+            transform: translateY(-50%);
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 500;
+            font-family: inherit;
+            color: #ffffff;
+            background: var(--text-primary);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.15s;
+        }
+        .input-shell .btn-embedded:hover { background: #1e293b; }
+        .input-shell .btn-embedded:active { background: #0f172a; }
+        .input-shell .btn-embedded:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* ── Scan Progress ─────────────── */
+        .scan-progress {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 0 6px;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .scan-progress.active { display: flex; }
+        .scan-progress .dot-pulse {
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: var(--text-secondary);
+            animation: dotPulse 1.2s ease-in-out infinite;
+        }
+        @keyframes dotPulse {
+            0%, 80%, 100% { opacity: 0.2; transform: scale(1); }
+            40% { opacity: 1; transform: scale(1.4); }
+        }
+
+        /* ── Results Container ─────────── */
+        .results { display: none; }
+        .results.active { display: block; }
+        .results-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 0 16px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .results-header .count-badge {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            background: var(--bg-subtle);
+            padding: 3px 10px;
+            border-radius: 100px;
+            border: 1px solid var(--border-default);
+        }
+
+        /* ── Result Item ───────────────── */
+        .result-item {
+            display: flex;
+            gap: 14px;
+            padding: 18px 20px;
+            background: var(--bg-surface);
+            border-left: 2px solid transparent;
+            border-bottom: 1px solid var(--border-subtle);
+            transition: background 0.15s;
+            opacity: 0;
+            transform: translateY(6px);
+            animation: scanReveal 0.35s ease-out forwards;
+        }
+        .result-item:last-child { border-bottom: none; }
+        .result-item.scanning {
+            opacity: 0;
+            transform: translateY(6px);
+            animation: none;
+        }
+        @keyframes scanReveal {
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .result-item.pass { border-left-color: var(--accent-pass); }
+        .result-item.fail { border-left-color: var(--accent-fail); }
+        .result-item.warning { border-left-color: var(--accent-warn); }
+        .result-icon {
+            flex-shrink: 0;
+            width: 22px; height: 22px;
+            margin-top: 1px;
+        }
+        .result-body { flex: 1; min-width: 0; }
+        .result-body .check-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+        .result-body .check-message {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.55;
+        }
+        .result-body .check-message .mono-badge {
+            display: inline-block;
+            font-family: 'SF Mono', 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 12px;
+            background: var(--bg-code);
+            color: var(--text-primary);
+            padding: 1px 6px;
+            border-radius: 3px;
+            border: 1px solid var(--border-default);
+            margin: 0 1px;
+        }
+        .result-body .curl-block {
+            position: relative;
+            margin-top: 10px;
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 14px 44px 14px 16px;
+            border-radius: var(--radius-sm);
+            font-family: 'SF Mono', 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.6;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .result-body .curl-block .copy-btn {
+            position: absolute;
+            top: 8px; right: 8px;
+            width: 28px; height: 28px;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.08);
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            color: #94a3b8;
+            transition: background 0.15s, color 0.15s;
+        }
+        .result-body .curl-block .copy-btn:hover { background: rgba(255,255,255,0.15); color: #e2e8f0; }
+        .result-body .curl-block .copy-btn.copied { color: #10b981; }
+
+        /* ── Detail / XML Preview ──────── */
+        .result-body .detail-text {
+            font-family: 'SF Mono', 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 12px;
+            color: var(--text-secondary);
+            background: var(--bg-subtle);
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            margin-top: 8px;
+            line-height: 1.6;
+            border: 1px solid var(--border-subtle);
+        }
+        .xml-preview {
+            margin-top: 10px;
+            background: #0f172a;
+            color: #d4d4d4;
+            padding: 16px;
+            border-radius: var(--radius-sm);
+            font-family: 'SF Mono', 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.6;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .xml-preview .tag { color: #569cd6; }
+        .xml-preview .attr { color: #9cdcfe; }
+        .xml-preview .value { color: #ce9178; }
+        .xml-preview .comment { color: #6a9955; }
+        .error-highlight {
+            background: #ef4444;
+            color: white;
+            padding: 1px 4px;
+            border-radius: 2px;
+        }
+
+        /* ── Fix Comparison ────────────── */
+        .fix-comparison {
+            margin-top: 10px;
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            border: 1px solid var(--border-default);
+        }
+        .issue-header {
+            font-weight: 600;
+            font-size: 12px;
+            color: var(--text-primary);
+            padding: 10px 14px;
+            background: var(--bg-subtle);
+            border-bottom: 1px solid var(--border-default);
+        }
+        .fix-comparison .fix-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 10px 14px;
+            font-family: 'SF Mono', 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .fix-comparison .fix-row.wrong { background: #fef2f2; }
+        .fix-comparison .fix-row.correct { background: #f0fdf4; }
+        .fix-comparison .fix-label {
+            font-weight: 600;
+            font-size: 10px;
+            flex-shrink: 0;
+            min-width: 46px;
+            text-align: center;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-family: inherit;
+        }
+        .fix-comparison .fix-row.wrong .fix-label { background: #fecaca; color: #991b1b; }
+        .fix-comparison .fix-row.correct .fix-label { background: #bbf7d0; color: #166534; }
+        .fix-comparison .fix-value { word-break: break-all; flex: 1; color: var(--text-primary); }
+        .fix-howto {
+            background: #fffbeb;
+            padding: 10px 14px;
+            font-size: 12px;
+            color: #92400e;
+            border-top: 1px solid #fde68a;
+            line-height: 1.5;
+        }
+
+        /* ── Summary Board ─────────────── */
+        .summary-board {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 20px 24px;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-default);
+            margin-top: 20px;
+            background: var(--bg-surface);
+        }
+        .summary-board.all-pass { border-color: #bbf7d0; background: #f0fdf4; }
+        .summary-board.has-fail { border-color: #fecaca; background: #fef2f2; }
+        .summary-dots {
+            display: flex;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+        .summary-dots .dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+        }
+        .summary-board.all-pass .dot { background: var(--accent-pass); }
+        .summary-board.has-fail .dot-pass { background: var(--accent-pass); }
+        .summary-board.has-fail .dot-fail { background: var(--accent-fail); }
+        .summary-board .summary-text {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+        .summary-board .summary-detail {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        /* ── Tips Panel ────────────────── */
+        .tips-panel { padding: 20px 24px; }
+        .tips-panel h3 {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+        }
+        .tips-panel .checklist {
+            list-style: none;
+            display: grid;
+            gap: 6px;
+        }
+        .tips-panel .checklist li {
+            font-size: 13px;
+            color: var(--text-secondary);
+            padding-left: 22px;
+            position: relative;
+            line-height: 1.7;
+        }
+        .tips-panel .checklist li::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 8px;
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: var(--border-default);
+        }
+        .tips-panel .checklist li strong { color: var(--text-primary); font-weight: 500; }
+        .tips-panel .checklist li code {
+            font-family: 'SF Mono', 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 11px;
+            background: var(--bg-code);
+            padding: 1px 5px;
+            border-radius: 3px;
+            border: 1px solid var(--border-default);
+        }
+
+        /* ── Footer ────────────────────── */
+        .app-footer {
+            text-align: center;
+            padding: 24px 0 0;
+            font-size: 12px;
+            color: var(--text-tertiary);
+        }
+
+        /* ── Sidebar loading marker ────── */
+        .item-marker {
+            flex-shrink: 0;
+            width: 22px; height: 22px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .item-spinner {
+            width: 16px; height: 16px;
+            border: 2px solid var(--border-default);
+            border-top-color: var(--text-secondary);
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+
+        <!-- Header -->
+        <header class="app-header">
+            <div class="brand-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                </svg>
+            </div>
+            <div>
+                <h1>Sitemap Checker</h1>
+                <p class="subtitle">Google Search Console 合规检测工具</p>
+            </div>
+        </header>
+
+        <!-- Input Card -->
+        <div class="card">
+            <div class="card-body">
+                <div class="input-shell">
+                    <input type="text" id="urlInput" placeholder="输入 sitemap.xml 地址，例如 https://example.com/sitemap.xml" autofocus />
+                    <button class="btn-embedded" id="checkBtn" onclick="checkSitemap()">检测</button>
+                </div>
+                <div class="scan-progress" id="scanProgress">
+                    <span class="dot-pulse"></span>
+                    <span id="scanLabel">准备扫描...</span>
+                </div>
+                <div class="results" id="results"></div>
+            </div>
+        </div>
+
+        <!-- Tips Card -->
+        <div class="card">
+            <div class="tips-panel">
+                <h3>检测项目</h3>
+                <ul class="checklist">
+                    <li><strong>Content-Type</strong> — 必须是 <code>application/xml</code> 或 <code>text/xml</code></li>
+                    <li><strong>HTTP 状态码</strong> — 必须是 200 OK，不能有多次重定向</li>
+                    <li><strong>XML 声明</strong> — 第一行必须是干净的 <code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;</code></li>
+                    <li><strong>首行杂质</strong> — <code>&lt;?xml</code> 之前不能有任何空格、空行或字符</li>
+                    <li><strong>Sitemap 结构</strong> — 必须包含 <code>&lt;urlset&gt;</code> 根元素及完整子标签</li>
+                </ul>
+            </div>
+        </div>
+
+        <footer class="app-footer">
+            由于浏览器跨域限制，本工具使用 CORS 代理获取 sitemap 内容
+        </footer>
+    </div>
+
+    <script>
+        // ── SVG Icon Helpers ────────────────────────────────────────
+        const ICONS = {
+            pass: `<svg viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+            fail: `<svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
+            warn: `<svg viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+            spinner: `<div class="item-spinner"></div>`,
+        };
+
+        // ── CORS Proxy ──────────────────────────────────────────────
+        const CORS_PROXIES = [
+            'https://api.allorigins.win/raw?url=',
+            'https://corsproxy.io/?',
+        ];
+        let currentProxyIndex = 0;
+
+        function getProxyUrl(url) {
+            const cacheBustedUrl = url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
+            return CORS_PROXIES[currentProxyIndex] + encodeURIComponent(cacheBustedUrl);
+        }
+
+        // ── Main Entry ──────────────────────────────────────────────
+        async function checkSitemap() {
+            const urlInput = document.getElementById('urlInput');
+            const url = urlInput.value.trim();
+
+            if (!url) {
+                alert('请输入 sitemap.xml 网址');
+                return;
+            }
+
+            if (!url.endsWith('.xml') && !url.includes('sitemap')) {
+                if (!confirm('网址看起来不像 sitemap.xml，确定要继续吗？')) {
+                    return;
+                }
+            }
+
+            const results = document.getElementById('results');
+            const btn = document.getElementById('checkBtn');
+            const scanProgress = document.getElementById('scanProgress');
+            const scanLabel = document.getElementById('scanLabel');
+
+            results.innerHTML = '';
+            results.classList.remove('active');
+            btn.disabled = true;
+            btn.textContent = '检测中...';
+
+            // Show scan progress bar
+            scanProgress.classList.add('active');
+            scanLabel.textContent = '正在获取 sitemap...';
+
+            try {
+                const checks = await performChecks(url, (label) => { scanLabel.textContent = label; });
+                scanProgress.classList.remove('active');
+                displayResults(checks);
+            } catch (error) {
+                scanProgress.classList.remove('active');
+                displayResults([{
+                    type: 'fail',
+                    title: '检测失败',
+                    message: '无法访问该网址，可能是跨域限制或网址无效。',
+                    detail: error.message
+                }]);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '检测';
+            }
+        }
+
+        // ── All Check Logic (preserved exactly) ─────────────────────
+        async function performChecks(url, onProgress) {
+            const checks = [];
+
+            // Fetch via proxies
+            let response = null;
+            let responseText = '';
+
+            for (let i = 0; i < CORS_PROXIES.length; i++) {
+                currentProxyIndex = i;
+                try {
+                    const proxyUrl = getProxyUrl(url);
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+                    response = await fetch(proxyUrl, {
+                        method: 'GET',
+                        signal: controller.signal,
+                        redirect: 'manual'
+                    });
+
+                    clearTimeout(timeoutId);
+                    responseText = await response.text();
+                    break;
+                } catch (e) {
+                    if (i === CORS_PROXIES.length - 1) {
+                        throw new Error('所有代理都失败了，请检查网址是否正确或稍后重试');
+                    }
+                }
+            }
+
+            onProgress && onProgress('正在检查 URL 可访问性...');
+
+            // Check 1: URL accessibility
+            checks.push({
+                type: response.ok ? 'pass' : 'warning',
+                title: '网址可访问性',
+                message: response.ok
+                    ? '网址可以正常访问'
+                    : `HTTP 状态码异常，可能存在问题`,
+                detail: `状态码: ${response.status}`
+            });
+
+            onProgress && onProgress('正在检查 Content-Type...');
+
+            // Check 2: Content-Type
+            const contentType = response.headers.get('content-type') || '未设置';
+            const isXmlContentType = contentType.includes('application/xml') ||
+                                     contentType.includes('text/xml');
+
+            checks.push({
+                type: isXmlContentType ? 'pass' : 'fail',
+                title: 'Content-Type 检查',
+                message: isXmlContentType
+                    ? `Content-Type 正确`
+                    : `Content-Type 错误，必须是 application/xml 或 text/xml。如果是 text/html，Google 会拒收。`,
+                detail: `实际值: ${contentType}  |  要求: application/xml 或 text/xml`
+            });
+
+            onProgress && onProgress('正在检查重定向链...');
+
+            // Check 3: Redirect check
+            checks.push({
+                type: 'warning',
+                title: '重定向检查',
+                message: '由于浏览器安全限制，无法直接检测重定向链。请确保没有 301/302 多次重定向，最终状态码是 200 OK。',
+                detail: '浏览器无法获取完整的重定向历史',
+                curlCmd: `curl -I -L ${url}`
+            });
+
+            onProgress && onProgress('正在检查 XML 声明...');
+
+            // Check 4: XML declaration and leading whitespace
+            const firstLine = responseText.split('\n')[0];
+            const hasXmlDeclaration = firstLine.trim().startsWith('<?xml');
+            const hasLeadingWhitespace = responseText.length > 0 &&
+                                         (responseText[0] === ' ' || responseText[0] === '\n' || responseText[0] === '\r');
+
+            if (hasLeadingWhitespace) {
+                const leadingChars = responseText.substring(0, Math.min(20, responseText.indexOf('<?xml')));
+                checks.push({
+                    type: 'fail',
+                    title: '首行杂质检查',
+                    message: '致命错误！<?xml 之前存在空格、空行或其他字符。Google Search Console 会直接认定这不是合法的站点地图路径。',
+                    detail: `杂质内容: "${leadingChars.replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')}"`,
+                    showXml: true,
+                    xmlContent: responseText.substring(0, 500)
+                });
+            } else if (hasXmlDeclaration) {
+                checks.push({
+                    type: 'pass',
+                    title: 'XML 声明检查',
+                    message: 'XML 声明正确，首行干净无杂质',
+                    detail: firstLine.substring(0, 100)
+                });
+            } else {
+                checks.push({
+                    type: 'fail',
+                    title: 'XML 声明检查',
+                    message: '未找到标准的 XML 声明。第一行应该是: <?xml version="1.0" encoding="UTF-8"?>',
+                    detail: `实际第一行: ${firstLine.substring(0, 100)}`,
+                    showXml: true,
+                    xmlContent: responseText.substring(0, 500)
+                });
+            }
+
+            onProgress && onProgress('正在解析 XML 结构...');
+
+            // Check 5: XML structure
+            try {
+                const parser = new DOMParser();
+                const xmlDoc = parser.parseFromString(responseText, 'text/xml');
+                const parserError = xmlDoc.querySelector('parsererror');
+
+                if (parserError) {
+                    checks.push({
+                        type: 'fail',
+                        title: 'XML 格式检查',
+                        message: 'XML 格式解析失败，存在语法错误。',
+                        detail: parserError.textContent.substring(0, 200),
+                        showXml: true,
+                        xmlContent: responseText.substring(0, 500)
+                    });
+                } else {
+                    const urlset = xmlDoc.querySelector('urlset');
+                    const urls = xmlDoc.querySelectorAll('url');
+
+                    if (!urlset) {
+                        checks.push({
+                            type: 'fail',
+                            title: 'Sitemap 结构检查',
+                            message: '缺少 <urlset> 根元素，不符合 sitemap 标准格式',
+                            detail: '根元素应该是 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                        });
+                    } else {
+                        const xmlns = urlset.getAttribute('xmlns');
+                        const hasCorrectNamespace = xmlns === 'http://www.sitemaps.org/schemas/sitemap/0.9';
+
+                        checks.push({
+                            type: hasCorrectNamespace ? 'pass' : 'warning',
+                            title: '命名空间检查',
+                            message: hasCorrectNamespace
+                                ? '命名空间正确'
+                                : `命名空间可能不正确`,
+                            detail: `xmlns: ${xmlns || '未设置'}`
+                        });
+
+                        checks.push({
+                            type: urls.length > 0 ? 'pass' : 'warning',
+                            title: 'URL 条目检查',
+                            message: urls.length > 0
+                                ? `找到 ${urls.length} 个 URL 条目`
+                                : '未找到任何 <url> 条目',
+                            detail: `URL 数量: ${urls.length}`
+                        });
+
+                        onProgress && onProgress('正在校验 URL 子标签...');
+
+                        // Check each URL structure
+                        let urlStructureIssues = [];
+                        urls.forEach((url, index) => {
+                            const urlNum = index + 1;
+                            const loc = url.querySelector('loc');
+                            const lastmod = url.querySelector('lastmod');
+                            const changefreq = url.querySelector('changefreq');
+                            const priority = url.querySelector('priority');
+
+                            // --- <loc> ---
+                            if (!loc) {
+                                urlStructureIssues.push({
+                                    urlNum,
+                                    tag: 'loc',
+                                    problem: '缺少 <loc> 标签',
+                                    actual: '（不存在）',
+                                    expected: 'https://www.example.com/page',
+                                    fix: '添加 <loc> 标签，值为页面的完整 HTTPS 网址',
+                                });
+                            } else if (!loc.textContent.trim().startsWith('https://')) {
+                                urlStructureIssues.push({
+                                    urlNum,
+                                    tag: 'loc',
+                                    problem: '<loc> 不是完整的 HTTPS 绝对路径',
+                                    actual: loc.textContent.trim().substring(0, 80),
+                                    expected: 'https://www.example.com/page',
+                                    fix: '将 <loc> 的值改为以 https:// 开头的完整网址',
+                                });
+                            }
+
+                            // --- <lastmod> ---
+                            if (!lastmod) {
+                                urlStructureIssues.push({
+                                    urlNum,
+                                    tag: 'lastmod',
+                                    problem: '缺少 <lastmod> 标签',
+                                    actual: '（不存在）',
+                                    expected: '2026-07-04',
+                                    fix: '添加 <lastmod> 标签，值必须是 YYYY-MM-DD 格式（仅日期，不含时间）',
+                                });
+                            } else {
+                                const rawLastmod = lastmod.textContent.trim();
+                                const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/;
+                                const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
+                                if (dateOnlyPattern.test(rawLastmod)) {
+                                    // correct
+                                } else if (isoTimestampPattern.test(rawLastmod)) {
+                                    const dateOnly = rawLastmod.substring(0, 10);
+                                    urlStructureIssues.push({
+                                        urlNum,
+                                        tag: 'lastmod',
+                                        problem: '<lastmod> 包含了时间戳，Google 要求仅日期',
+                                        actual: rawLastmod,
+                                        expected: dateOnly,
+                                        fix: `将 <lastmod> 从 "${rawLastmod}" 改为 "${dateOnly}"（去掉 T 之后的时间部分）`,
+                                    });
+                                } else {
+                                    urlStructureIssues.push({
+                                        urlNum,
+                                        tag: 'lastmod',
+                                        problem: '<lastmod> 格式不正确',
+                                        actual: rawLastmod,
+                                        expected: '2026-07-04',
+                                        fix: '将 <lastmod> 的值改为 YYYY-MM-DD 格式，例如 2026-07-04',
+                                    });
+                                }
+                            }
+
+                            // --- <changefreq> ---
+                            if (!changefreq) {
+                                urlStructureIssues.push({
+                                    urlNum,
+                                    tag: 'changefreq',
+                                    problem: '缺少 <changefreq> 标签',
+                                    actual: '（不存在）',
+                                    expected: 'weekly',
+                                    fix: '添加 <changefreq> 标签，可选值: always, hourly, daily, weekly, monthly, yearly, never',
+                                });
+                            } else {
+                                const validFreqs = ['always', 'hourly', 'daily', 'weekly', 'monthly', 'yearly', 'never'];
+                                const freqVal = changefreq.textContent.trim().toLowerCase();
+                                if (!validFreqs.includes(freqVal)) {
+                                    urlStructureIssues.push({
+                                        urlNum,
+                                        tag: 'changefreq',
+                                        problem: `<changefreq> 值 "${freqVal}" 不在标准值范围内`,
+                                        actual: changefreq.textContent.trim(),
+                                        expected: 'weekly（或 daily / monthly / yearly / never 等）',
+                                        fix: `将 <changefreq> 从 "${changefreq.textContent.trim()}" 改为 "weekly"（或其他有效值: always, hourly, daily, weekly, monthly, yearly, never）`,
+                                    });
+                                }
+                            }
+
+                            // --- <priority> ---
+                            if (!priority) {
+                                urlStructureIssues.push({
+                                    urlNum,
+                                    tag: 'priority',
+                                    problem: '缺少 <priority> 标签',
+                                    actual: '（不存在）',
+                                    expected: '0.8',
+                                    fix: '添加 <priority> 标签，首页用 1.0，次级页面用 0.8，普通内容页用 0.5',
+                                });
+                            } else {
+                                const prioVal = priority.textContent.trim();
+                                const prioNum = parseFloat(prioVal);
+                                if (isNaN(prioNum) || prioNum < 0 || prioNum > 1) {
+                                    urlStructureIssues.push({
+                                        urlNum,
+                                        tag: 'priority',
+                                        problem: '<priority> 值无效（必须在 0.0 ~ 1.0 之间）',
+                                        actual: prioVal,
+                                        expected: '0.8',
+                                        fix: '将 <priority> 的值改为 0.0 ~ 1.0 之间的数字，例如 0.8',
+                                    });
+                                }
+                            }
+                        });
+
+                        if (urlStructureIssues.length > 0) {
+                            const issueDetails = urlStructureIssues.map((issue, i) => {
+                                return [
+                                    `问题 ${i + 1} — URL #${issue.urlNum} / <${issue.tag}>`,
+                                    `${issue.problem}`,
+                                    `错误: ${issue.actual}`,
+                                    `正确: ${issue.expected}`,
+                                    `修复: ${issue.fix}`,
+                                ].join('\n');
+                            });
+
+                            const summaryIssues = urlStructureIssues.map((issue, i) =>
+                                `URL #${issue.urlNum} | <${issue.tag}>: ${issue.problem}`
+                            );
+
+                            checks.push({
+                                type: 'fail',
+                                title: 'URL 子标签检查',
+                                message: `发现 ${urlStructureIssues.length} 个问题。每个 <url> 必须包含 <loc>（完整 HTTPS 路径）、<lastmod>（YYYY-MM-DD）、<changefreq>、<priority>。`,
+                                detail: issueDetails.join('\n\n'),
+                                summary: summaryIssues.slice(0, 5).join('\n') + (summaryIssues.length > 5 ? `\n...还有 ${summaryIssues.length - 5} 个问题` : ''),
+                                structuredIssues: urlStructureIssues
+                            });
+                        } else if (urls.length > 0) {
+                            checks.push({
+                                type: 'pass',
+                                title: 'URL 子标签检查',
+                                message: '所有 URL 条目结构正确，包含必需的四个子标签',
+                                detail: '检查项目: <loc>（完整 HTTPS 路径）, <lastmod>（YYYY-MM-DD）, <changefreq>（有效频率值）, <priority>（0.0~1.0）'
+                            });
+                        }
+                    }
+                }
+            } catch (e) {
+                checks.push({
+                    type: 'fail',
+                    title: 'XML 解析异常',
+                    message: '无法解析 XML 内容: ' + e.message,
+                    showXml: true,
+                    xmlContent: responseText.substring(0, 500)
+                });
+            }
+
+            return checks;
+        }
+
+        // ── Display Results with Scan Animation ────────────────────
+        function displayResults(checks) {
+            const results = document.getElementById('results');
+            results.innerHTML = '';
+            results.classList.add('active');
+
+            let passCount = 0;
+            let failCount = 0;
+            const totalItems = checks.length;
+
+            checks.forEach(check => {
+                if (check.type === 'pass') passCount++;
+                if (check.type === 'fail') failCount++;
+            });
+
+            // Results header
+            results.innerHTML = `
+                <div class="results-header">
+                    <span>检测结果</span>
+                    <span class="count-badge">${totalItems} 项</span>
+                </div>
+            `;
+
+            // Container for items
+            const itemsContainer = document.createElement('div');
+            itemsContainer.className = 'results-items';
+            results.appendChild(itemsContainer);
+
+            // Build all items hidden first
+            checks.forEach((check, idx) => {
+                const itemEl = document.createElement('div');
+                itemEl.className = `result-item ${check.type} scanning`;
+
+                // Start with spinner
+                let iconHtml = ICONS.spinner;
+                const iconContainerClass = 'item-marker';
+
+                itemEl.innerHTML = `
+                    <div class="${iconContainerClass}" data-icon>${iconHtml}</div>
+                    <div class="result-body">
+                        <div class="check-title">${check.title}</div>
+                        <div class="check-message">${formatMessage(check)}</div>
+                        ${check.detail ? `<div class="detail-text">${escapeHtml(check.detail).replace(/\n/g, '<br>')}</div>` : ''}
+                        ${check.curlCmd ? buildCurlBlock(check.curlCmd) : ''}
+                        ${check.structuredIssues && check.structuredIssues.length > 0 ? buildFixComparisons(check.structuredIssues) : ''}
+                        ${check.showXml && check.xmlContent ? `<div class="xml-preview">${highlightXmlIssues(check.xmlContent)}</div>` : ''}
+                    </div>
+                `;
+
+                itemsContainer.appendChild(itemEl);
+
+                // Staggered reveal: replace spinner with result icon after delay
+                const delay = 150 + idx * 120;
+                setTimeout(() => {
+                    itemEl.classList.remove('scanning');
+                    const iconEl = itemEl.querySelector('[data-icon]');
+                    if (check.type === 'pass') iconEl.innerHTML = ICONS.pass;
+                    else if (check.type === 'fail') iconEl.innerHTML = ICONS.fail;
+                    else iconEl.innerHTML = ICONS.warn;
+                }, delay);
+            });
+
+            // Summary board
+            const summaryDelay = 150 + totalItems * 120 + 100;
+            setTimeout(() => {
+                const summaryClass = failCount === 0 ? 'all-pass' : 'has-fail';
+                let dotsHtml = '';
+                if (failCount === 0) {
+                    dotsHtml = Array.from({length: totalItems}, () => '<span class="dot"></span>').join('');
+                } else {
+                    dotsHtml = Array.from({length: passCount}, () => '<span class="dot dot-pass"></span>').join('')
+                             + Array.from({length: failCount}, () => '<span class="dot dot-fail"></span>').join('');
+                }
+
+                const summaryText = failCount === 0
+                    ? '检测完成：符合 Google Search Console 提交标准'
+                    : `发现 ${failCount} 项问题，请修复后再提交到 Google Search Console`;
+
+                const summaryEl = document.createElement('div');
+                summaryEl.className = `summary-board ${summaryClass}`;
+                summaryEl.innerHTML = `
+                    <div class="summary-dots">${dotsHtml}</div>
+                    <div>
+                        <div class="summary-text">${summaryText}</div>
+                        <div class="summary-detail">${passCount}/${totalItems} 项通过</div>
+                    </div>
+                `;
+                results.appendChild(summaryEl);
+            }, summaryDelay);
+        }
+
+        function formatMessage(check) {
+            let msg = check.message;
+            // Wrap HTTP status codes and content-type values in mono badges
+            msg = msg.replace(/(\d{3}\s[A-Za-z\s]+)(?=[，。]|$)/g, '<span class="mono-badge">$1</span>');
+            msg = msg.replace(/(application\/xml|text\/xml|text\/html)/g, '<span class="mono-badge">$1</span>');
+            msg = msg.replace(/(\d{3})/g, '<span class="mono-badge">$1</span>');
+            // Clean up emoji from legacy messages
+            msg = msg.replace(/✅\s*/g, '').replace(/❌\s*/g, '').replace(/⚠️\s*/g, '').replace(/🎉\s*/g, '');
+            return msg;
+        }
+
+        function buildCurlBlock(cmd) {
+            return `
+                <div class="curl-block">
+                    <button class="copy-btn" onclick="copyCurl(this, '${escapeHtml(cmd).replace(/'/g, "\\'")}')" title="复制命令">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    </button>
+                    ${escapeHtml(cmd)}
+                </div>`;
+        }
+
+        function buildFixComparisons(issues) {
+            return issues.map(issue => `
+                <div class="fix-comparison">
+                    <div class="issue-header">URL #${issue.urlNum} — &lt;${issue.tag}&gt;: ${issue.problem}</div>
+                    <div class="fix-row wrong">
+                        <span class="fix-label">错误</span>
+                        <span class="fix-value"><code>&lt;${issue.tag}&gt;${escapeHtml(issue.actual)}&lt;/${issue.tag}&gt;</code></span>
+                    </div>
+                    <div class="fix-row correct">
+                        <span class="fix-label">正确</span>
+                        <span class="fix-value"><code>&lt;${issue.tag}&gt;${escapeHtml(issue.expected)}&lt;/${issue.tag}&gt;</code></span>
+                    </div>
+                    <div class="fix-howto">
+                        <strong>修复方法：</strong>${issue.fix}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function copyCurl(btn, cmd) {
+            try {
+                await navigator.clipboard.writeText(cmd);
+                btn.classList.add('copied');
+                btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+                setTimeout(() => {
+                    btn.classList.remove('copied');
+                    btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+                }, 2000);
+            } catch(e) {
+                // fallback
+                const ta = document.createElement('textarea');
+                ta.value = cmd;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+        }
+
+        // ── Utilities ───────────────────────────────────────────────
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function highlightXmlIssues(xmlText) {
+            let highlighted = xmlText
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+
+            const xmlIndex = highlighted.indexOf('&lt;?xml');
+            if (xmlIndex > 0) {
+                const beforeXml = highlighted.substring(0, xmlIndex);
+                const afterXml = highlighted.substring(xmlIndex);
+                highlighted = `<span class="error-highlight">${beforeXml}</span>${afterXml}`;
+            }
+
+            highlighted = highlighted
+                .replace(/(&lt;\/?)([\w:-]+)/g, '<span class="tag">$1$2</span>')
+                .replace(/(\s)([\w:-]+)(=)/g, '$1<span class="attr">$2</span>$3')
+                .replace(/("[^"]*")/g, '<span class="value">$1</span>');
+
+            return highlighted;
+        }
+
+        // ── Keyboard shortcut ───────────────────────────────────────
+        document.getElementById('urlInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                checkSitemap();
+            }
+        });
+    </script>
+</body>
+</html>
